@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The Shelf — Brickworks</title>
+<meta name="description" content="Four models built from real LDraw parts, assembled and smashed in the browser with Three.js." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23101114'/%3E%3Crect x='6' y='12' width='20' height='11' rx='1.5' fill='%23e2552a'/%3E%3Crect x='9' y='8' width='5' height='5' rx='1' fill='%23e2552a'/%3E%3Crect x='18' y='8' width='5' height='5' rx='1' fill='%23e2552a'/%3E%3C/svg%3E" />
+<style>
+  :root{
+    --bg:#101114; --panel:rgba(23,25,30,.88); --line:#2b2f37; --line-soft:#22252c;
+    --ink:#e9eaec; --muted:#8b909a; --faint:#5f646d; --accent:#e2552a; --accent-dim:#7d3320;
+    --sans:"Helvetica Neue",Helvetica,Arial,Inter,system-ui,sans-serif;
+    --mono:"SFMono-Regular",ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--sans);}
+  canvas{display:block;}
+  #stage{position:fixed;inset:0;}
+  button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;}
+  button:disabled{cursor:default;opacity:.45;}
+
+  .label{font-size:10px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);}
+
+  /* ---- masthead ---- */
+  #head{position:fixed;top:0;left:0;right:0;padding:18px 22px;display:flex;align-items:center;gap:14px;
+        pointer-events:none;background:linear-gradient(180deg,rgba(16,17,20,.9),rgba(16,17,20,0));}
+  .badge{background:var(--accent);color:#fff;font-weight:800;font-size:15px;letter-spacing:-.02em;
+         padding:7px 11px;border-radius:5px;}
+  .badge i{font-style:italic;font-weight:500;opacity:.85;}
+  #head h1{margin:0;font-size:19px;font-weight:600;letter-spacing:-.02em;line-height:1.15;}
+  #head .sub{display:block;font-size:10.5px;font-weight:600;letter-spacing:.15em;text-transform:uppercase;
+             color:var(--muted);margin-bottom:2px;}
+
+  /* ---- model cards ---- */
+  #sets{position:fixed;top:78px;left:22px;width:206px;display:flex;flex-direction:column;gap:9px;z-index:5;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 10px 10px;
+        backdrop-filter:blur(9px);transition:border-color .18s,transform .18s;}
+  .card:hover{border-color:#3a3f49;}
+  .card.busy{border-color:var(--accent-dim);}
+  .card h2{margin:0 0 2px;font-size:13px;font-weight:650;letter-spacing:-.01em;}
+  .card .meta{font-family:var(--mono);font-size:10px;color:var(--faint);margin-bottom:8px;}
+  .card .row{display:flex;gap:5px;}
+  .act{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;height:29px;border-radius:5px;
+       font-size:12px;font-weight:650;letter-spacing:.01em;transition:background .16s,color .16s;}
+  .act.build{background:#2c313a;color:#d6d9de;}
+  .act.build:hover:not(:disabled){background:#39404b;}
+  .act.smash{background:var(--accent);color:#fff;}
+  .act.smash:hover:not(:disabled){background:#ef6234;}
+  .icon{width:29px;height:29px;border-radius:5px;background:#22262d;color:var(--muted);
+        display:grid;place-items:center;transition:background .16s,color .16s;}
+  .icon:hover:not(:disabled){background:#2f343d;color:var(--ink);}
+  .icon.on{background:var(--accent-dim);color:#ffd9cc;}
+  .icon svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.7;
+            stroke-linecap:round;stroke-linejoin:round;}
+
+  /* ---- bottom-right controls ---- */
+  #tools{position:fixed;right:22px;bottom:44px;width:214px;display:flex;flex-direction:column;gap:9px;z-index:5;}
+  .pane{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:11px 12px;backdrop-filter:blur(9px);}
+  .pane .label{display:flex;justify-content:space-between;margin-bottom:9px;}
+  .pane .label b{font-family:var(--mono);font-weight:500;color:var(--faint);letter-spacing:0;}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:3px;border-radius:2px;
+                    background:#343941;outline:none;}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;
+                    background:var(--accent);cursor:pointer;border:2px solid #191b1f;}
+  input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--accent);
+                    cursor:pointer;border:2px solid #191b1f;}
+  #tools .pane.stack{display:flex;flex-direction:column;gap:6px;padding:9px;}
+  .wide{height:31px;border-radius:5px;font-size:12.5px;font-weight:650;display:flex;align-items:center;
+        justify-content:center;gap:6px;}
+  .wide.ghost{background:#2c313a;color:#d6d9de;}
+  .wide.ghost:hover:not(:disabled){background:#39404b;}
+  .wide.hot{background:var(--accent);color:#fff;letter-spacing:.04em;}
+  .wide.hot:hover:not(:disabled){background:#ef6234;}
+
+  /* ---- footer ---- */
+  #foot{position:fixed;left:0;right:0;bottom:0;padding:10px 22px 12px;pointer-events:none;
+        display:flex;justify-content:space-between;gap:20px;align-items:flex-end;
+        font-size:10.5px;color:var(--faint);line-height:1.5;
+        background:linear-gradient(0deg,rgba(16,17,20,.92),rgba(16,17,20,0));}
+  #foot a{color:var(--muted);pointer-events:auto;}
+  #foot .keys{font-family:var(--mono);white-space:nowrap;}
+  #foot .keys .short{display:none;}
+  #foot kbd{color:var(--muted);}
+
+  /* ---- loading ---- */
+  #boot{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:20;
+        transition:opacity .5s;font-size:12px;letter-spacing:.05em;color:var(--muted);}
+  #boot.gone{opacity:0;pointer-events:none;}
+  #boot .bar{width:180px;height:2px;background:#26292f;margin-top:12px;border-radius:2px;overflow:hidden;}
+  #boot .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s;}
+  #boot .in{text-align:center;}
+  #err{max-width:520px;color:#ff9b7a;font-family:var(--mono);font-size:11px;line-height:1.6;
+       white-space:pre-wrap;margin-top:14px;text-align:left;}
+
+  @media (max-width:900px){
+    #sets{width:170px;}
+    #tools{width:180px;}
+    #foot .credit{display:none;}
+  }
+  @media (max-width:660px){
+    #sets{top:70px;left:12px;width:142px;gap:7px;}
+    #tools{right:12px;bottom:38px;width:150px;}
+    #head{padding:12px 14px;}
+    #head h1{font-size:16px;}
+    #foot .keys .long{display:none;}
+    #foot .keys .short{display:inline;}
+  }
+</style>
+</head>
+<body>
+
+<div id="stage"></div>
+
+<header id="head">
+  <span class="badge">BRICK<i>ish</i></span>
+  <h1><span class="sub">one pile · four builds</span>The Shelf</h1>
+</header>
+
+<div id="sets"></div>
+
+<div id="tools">
+  <div class="pane">
+    <div class="label">Explode <b id="expval">0%</b></div>
+    <input id="explode" type="range" min="0" max="100" value="0" />
+  </div>
+  <div class="pane stack">
+    <button class="wide ghost" id="buildAll">
+      <svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor"><path d="M2 1.5v9l8-4.5z"/></svg>
+      Build all
+    </button>
+    <button class="wide hot" id="smashAll">✳ SMASH ALL</button>
+  </div>
+</div>
+
+<footer id="foot">
+  <div class="credit">
+    Models built from official <a href="https://www.ldraw.org/" target="_blank" rel="noopener">LDraw</a> parts
+    (CC BY 4.0) · rendered with <a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a>
+    <br />Rubber Duck · Lighthouse · Cottage · Rocket — <span id="brickcount">—</span> bricks on the shelf
+  </div>
+  <div class="keys">
+    <span class="long">drag to orbit · scroll to zoom · <kbd>space</kbd> build all · <kbd>S</kbd> smash all · <kbd>R</kbd> reset view</span><span class="short">drag to orbit · pinch to zoom</span>
+  </div>
+</footer>
+
+<div id="boot"><div class="in">loading bricks<div class="bar"><i id="bootbar"></i></div><div id="err"></div></div></div>
+
+<script>
+  // If the three.js modules can't be fetched, the module script below never
+  // runs at all — so the "loading bricks" overlay would sit there forever.
+  // This watchdog is deliberately a classic script so it survives that.
+  (function () {
+    var WAIT = 20000;
+    setTimeout(function () {
+      if (window.__shelfReady) return;
+      var err = document.getElementById('err');
+      if (err && !err.textContent) {
+        err.textContent =
+          "Couldn't load three.js from unpkg.com.\n" +
+          'This page pulls three.js from a CDN, so it needs network access.\n' +
+          'Check your connection (or any blocker) and reload.';
+      }
+    }, WAIT);
+  })();
+</script>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.180.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { LDrawLoader } from 'three/addons/loaders/LDrawLoader.js';
+import { LDrawConditionalLineMaterial } from 'three/addons/materials/LDrawConditionalLineMaterial.js';
+
+/* ------------------------------------------------------------------ config */
+
+// LDraw is +Y down and measured in LDU (20 per stud). Flipping the model and
+// scaling here puts everything in comfortable world units.
+const LDU = 0.021;
+
+const SETS = [
+  { id: 'duck',       name: 'Rubber Duck', file: 'packed/duck.mpd' },
+  { id: 'lighthouse', name: 'Lighthouse',  file: 'packed/lighthouse.mpd' },
+  { id: 'cottage',    name: 'Cottage',     file: 'packed/cottage.mpd' },
+  { id: 'rocket',     name: 'Rocket',      file: 'packed/rocket.mpd' },
+];
+
+const BUILD_TIME = 1.5;   // seconds for a full assemble
+const SMASH_TIME = 0.9;   // smashing is quicker than building
+const STAGGER    = 0.75;  // share of the timeline spread across the parts
+const ARC        = 0.85;  // how high bricks toss on their way home
+
+/* ------------------------------------------------------------------- scene */
+
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#101114');
+scene.fog = new THREE.Fog('#101114', 26, 62);
+
+const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 400);
+
+// The shelf is wide and short, so on a narrow phone the limiting dimension is
+// horizontal. Framing has to solve for both axes or the ends get cropped.
+const VIEW_DIR = new THREE.Vector3(0.11, 0.32, 1).normalize();
+let shelf = { width: 14, height: 8 };
+
+function fitDistance(w, h) {
+  const vFov = THREE.MathUtils.degToRad(camera.fov);
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
+  return Math.max((h / 2) / Math.tan(vFov / 2), (w / 2) / Math.tan(hFov / 2));
+}
+
+function homeView() {
+  // A tall narrow viewport has to pull a long way back to fit the shelf, so
+  // trim the margin there rather than push the models into the distance.
+  const tight = camera.aspect < 0.9;
+  const target = new THREE.Vector3(0, shelf.height * (tight ? 0.78 : 0.42), 0);
+  const dist = fitDistance(shelf.width * (tight ? 1.02 : 1.1),
+                           shelf.height * (tight ? 1.35 : 1.75));
+  return { pos: target.clone().add(VIEW_DIR.clone().multiplyScalar(dist)), target };
+}
+
+camera.position.copy(homeView().pos);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.075;
+controls.target.copy(homeView().target);
+controls.minDistance = 5;
+controls.maxDistance = 90;
+controls.maxPolarAngle = Math.PI * 0.495;   // never dip below the floor
+
+/* ------------------------------------------------------------------ lights */
+
+scene.add(new THREE.HemisphereLight('#9fb4d0', '#191b20', 1.5));
+
+const key = new THREE.DirectionalLight('#fff4e8', 2.5);
+key.position.set(9, 15, 9);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.bias = -0.0012;
+key.shadow.normalBias = 0.02;
+const sc = key.shadow.camera;
+sc.left = -18; sc.right = 18; sc.top = 18; sc.bottom = -12; sc.near = 1; sc.far = 60;
+sc.updateProjectionMatrix();
+scene.add(key);
+
+const rim = new THREE.DirectionalLight('#6f8fd0', 1.0);
+rim.position.set(-11, 6, -9);
+scene.add(rim);
+
+const fill = new THREE.DirectionalLight('#ffffff', 0.5);
+fill.position.set(-3, 4, 12);
+scene.add(fill);
+
+/* ------------------------------------------------------------------- floor */
+
+// A soft pool of light under the shelf, painted into a texture so the floor
+// falls off into the fog instead of ending on a hard line.
+function floorTexture() {
+  const s = 512, c = document.createElement('canvas');
+  c.width = c.height = s;
+  const g = c.getContext('2d');
+  g.fillStyle = '#101114';
+  g.fillRect(0, 0, s, s);
+  const grad = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  grad.addColorStop(0, '#2b2f37');
+  grad.addColorStop(0.55, '#1b1e23');
+  grad.addColorStop(1, '#101114');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, s, s);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(120, 120),
+  new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.94, metalness: 0 })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+/* ------------------------------------------------------------------ loading */
+
+const bootEl = document.getElementById('boot');
+const barEl = document.getElementById('bootbar');
+const errEl = document.getElementById('err');
+
+const loader = new LDrawLoader();
+loader.smoothNormals = true;
+// Required by the loader even though the edge lines are hidden below.
+loader.setConditionalLineMaterial(LDrawConditionalLineMaterial);
+
+function loadSet(def) {
+  return new Promise((resolve, reject) => {
+    loader.load(def.file, resolve, undefined, () =>
+      reject(new Error(`could not load ${def.file}`)));
+  });
+}
+
+/* --------------------------------------------------------------- the models */
+
+const models = [];   // one entry per set, holding its parts and animation state
+const tmpV = new THREE.Vector3();
+const tmpQ = new THREE.Quaternion();
+
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+const easeIn  = (t) => t * t;
+
+// Deterministic scatter, so a smashed pile looks the same on every reload.
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function prepare(def, group, index) {
+  group.rotation.x = Math.PI;          // LDraw +Y is down
+  group.scale.setScalar(LDU);
+  group.updateMatrixWorld(true);
+
+  // Top-level children map one-to-one onto the part lines in the model file.
+  const parts = group.children.filter(c => c.isObject3D);
+
+  const box = new THREE.Box3().setFromObject(group);
+  const size = box.getSize(new THREE.Vector3());
+  const centre = box.getCenter(new THREE.Vector3());
+
+  // Re-seat the group so the model sits on the floor, centred on its slot.
+  const holder = new THREE.Group();
+  holder.add(group);
+  group.position.x -= centre.x;
+  group.position.z -= centre.z;
+  group.position.y -= box.min.y;
+  scene.add(holder);
+
+  group.updateMatrixWorld(true);
+
+  const rand = rng(index * 7919 + 13);
+  // A heap wants to be wider than the model it came from, and domed: bricks
+  // near the middle ride up on the ones underneath.
+  const spread = Math.max(size.x, size.z) * 0.78 + 1.05;
+  const mound = Math.min(1.15, 0.13 * Math.sqrt(parts.length));
+  const partBox = new THREE.Box3();
+  const partSize = new THREE.Vector3();
+
+  // The group is flipped, so a point at local p sits at world
+  //   x: group.position.x + p.x * LDU      (x survives the flip)
+  //   y: group.position.y - p.y * LDU      (y and z are negated)
+  //   z: group.position.z - p.z * LDU
+  // Pile positions are chosen in world space and converted back through that.
+  const toLocal = (wx, wy, wz) => new THREE.Vector3(
+    (wx - group.position.x) / LDU,
+    (group.position.y - wy) / LDU,
+    (group.position.z - wz) / LDU
+  );
+
+  const items = parts.map((obj) => {
+    obj.traverse(o => {
+      if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+      // The loader's conditional edge lines read as noise at this scale.
+      if (o.isLineSegments) o.visible = false;
+    });
+
+    const homePos = obj.position.clone();
+    const homeQuat = obj.quaternion.clone();
+
+    partBox.setFromObject(obj);
+    partBox.getSize(partSize);
+
+    // Where this brick waits when the model is in pieces: a loose heap
+    // lying flat-ish on the floor, mounded slightly toward the middle.
+    const a = rand() * Math.PI * 2;
+    const rr = Math.sqrt(rand());          // even coverage across the disc
+    const r = spread * rr;
+    const restY = partSize.y * 0.5 + 0.02
+                + mound * (1 - rr * rr) * (0.3 + 0.7 * rand());
+    const pilePos = toLocal(Math.cos(a) * r, restY, Math.sin(a) * r);
+    const pileQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+      (rand() - 0.5) * 0.5,
+      rand() * Math.PI * 2,
+      (rand() - 0.5) * 0.5
+    ));
+
+    return { obj, homePos, homeQuat, pilePos, pileQuat, height: homePos.y };
+  });
+
+  // Build from the ground up: order by height so the base lands first.
+  items.sort((a, b) => b.height - a.height);   // group is flipped, so y descends
+  items.forEach((it, i) => { it.order = items.length > 1 ? i / (items.length - 1) : 0; });
+
+  // Explode pushes each brick out from the model's middle.
+  const mid = new THREE.Vector3();
+  items.forEach(it => mid.add(it.homePos));
+  mid.divideScalar(Math.max(items.length, 1));
+  items.forEach(it => {
+    it.outward = it.homePos.clone().sub(mid);
+    // Local +y points down once the group is flipped. Never let a part explode
+    // downward or it sinks through the floor; those spread sideways instead.
+    if (it.outward.y > 0) it.outward.y = 0;
+    if (it.outward.lengthSq() < 1e-6) it.outward.set(0, -1, 0);
+    it.outward.normalize();
+  });
+
+  return {
+    def, holder, group, items,
+    size, width: size.x,
+    explodeAmp: Math.max(size.x, size.y, size.z) * 0.4 / LDU,
+    phase: 1,        // 1 = assembled, 0 = in pieces
+    target: 1,
+    speed: 1 / BUILD_TIME,
+  };
+}
+
+/* ----------------------------------------------------------------- animation */
+
+function applyPart(m, it, explode) {
+  const span = 1 + STAGGER;
+  const start = it.order * STAGGER;
+  let t = (m.phase * span - start);
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+
+  const e = easeOut(t);
+  it.obj.position.lerpVectors(it.pilePos, it.homePos, e);
+
+  // A gentle toss so bricks arc into place rather than sliding.
+  if (t > 0 && t < 1) {
+    it.obj.position.y -= Math.sin(Math.PI * t) * ARC / LDU;
+  }
+
+  if (explode > 0 && t > 0) {
+    tmpV.copy(it.outward).multiplyScalar(explode * t * m.explodeAmp);
+    it.obj.position.add(tmpV);
+  }
+
+  tmpQ.copy(it.pileQuat).slerp(it.homeQuat, easeIn(e));
+  it.obj.quaternion.copy(tmpQ);
+}
+
+function setTarget(m, target) {
+  if (m.target === target && Math.abs(m.phase - target) < 1e-4) return;
+  m.target = target;
+  m.speed = 1 / (target > m.phase ? BUILD_TIME : SMASH_TIME);
+  syncCards();
+}
+
+/* ---------------------------------------------------------------------- UI */
+
+const setsEl = document.getElementById('sets');
+const explodeEl = document.getElementById('explode');
+const expValEl = document.getElementById('expval');
+let explode = 0;
+let focused = null;
+
+const ICON_FOCUS = `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2"/></svg>`;
+
+function buildCards() {
+  setsEl.innerHTML = '';
+  for (const m of models) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.dataset.id = m.def.id;
+    card.innerHTML = `
+      <h2>${m.def.name}</h2>
+      <div class="meta">${m.items.length} bricks</div>
+      <div class="row">
+        <button class="act" data-act="toggle"></button>
+        <button class="icon" data-act="focus" title="Focus this model">${ICON_FOCUS}</button>
+      </div>`;
+    card.querySelector('[data-act=toggle]').addEventListener('click', () => {
+      setTarget(m, m.target > 0.5 ? 0 : 1);
+    });
+    card.querySelector('[data-act=focus]').addEventListener('click', () => {
+      focused = focused === m ? null : m;
+      frameCamera();
+      syncCards();
+    });
+    setsEl.appendChild(card);
+    m.card = card;
+  }
+  syncCards();
+}
+
+function syncCards() {
+  for (const m of models) {
+    if (!m.card) continue;
+    const built = m.target > 0.5;
+    const btn = m.card.querySelector('[data-act=toggle]');
+    btn.className = 'act ' + (built ? 'smash' : 'build');
+    btn.innerHTML = built
+      ? '✳ Smash'
+      : '<svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor"><path d="M2 1.5v9l8-4.5z"/></svg> Build';
+    m.card.classList.toggle('busy', Math.abs(m.phase - m.target) > 1e-3);
+    m.card.querySelector('[data-act=focus]').classList.toggle('on', focused === m);
+  }
+}
+
+explodeEl.addEventListener('input', () => {
+  explode = explodeEl.value / 100;
+  expValEl.textContent = Math.round(explode * 100) + '%';
+});
+
+document.getElementById('buildAll').addEventListener('click', () => models.forEach(m => setTarget(m, 1)));
+document.getElementById('smashAll').addEventListener('click', () => models.forEach(m => setTarget(m, 0)));
+
+addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement) return;
+  if (e.code === 'Space') { e.preventDefault(); models.forEach(m => setTarget(m, 1)); }
+  else if (e.key === 's' || e.key === 'S') models.forEach(m => setTarget(m, 0));
+  else if (e.key === 'r' || e.key === 'R') { focused = null; userMoved = false; frameCamera(); syncCards(); }
+});
+
+/* ------------------------------------------------------------------- camera */
+
+let camFrom = null, camTo = null, tgtFrom = null, tgtTo = null, camT = 1;
+
+function frameCamera() {
+  camFrom = camera.position.clone();
+  tgtFrom = controls.target.clone();
+  if (focused) {
+    const c = new THREE.Vector3(focused.holder.position.x, focused.size.y * 0.45, 0);
+    const dist = fitDistance(Math.max(focused.size.x, focused.size.z) * 2.4, focused.size.y * 1.9);
+    camTo = c.clone().add(VIEW_DIR.clone().multiplyScalar(dist));
+    tgtTo = c;
+  } else {
+    const h = homeView();
+    camTo = h.pos;
+    tgtTo = h.target;
+  }
+  camT = 0;
+}
+
+/* --------------------------------------------------------------------- boot */
+
+const clock = new THREE.Clock();
+
+function tick() {
+  requestAnimationFrame(tick);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  let changed = false;
+  for (const m of models) {
+    if (Math.abs(m.phase - m.target) > 1e-4) {
+      const dir = Math.sign(m.target - m.phase);
+      m.phase += dir * m.speed * dt;
+      if ((dir > 0 && m.phase > m.target) || (dir < 0 && m.phase < m.target)) m.phase = m.target;
+      changed = true;
+    }
+    for (const it of m.items) applyPart(m, it, explode);
+  }
+  if (changed) syncCards();
+
+  if (camT < 1) {
+    camT = Math.min(1, camT + dt * 1.5);
+    const e = easeOut(camT);
+    camera.position.lerpVectors(camFrom, camTo, e);
+    controls.target.lerpVectors(tgtFrom, tgtTo, e);
+  }
+
+  controls.update();
+
+  const viewDist = camera.position.distanceTo(controls.target);
+  scene.fog.near = viewDist * 0.75;
+  scene.fog.far = viewDist * 2.6;
+
+  renderer.render(scene, camera);
+}
+
+let userMoved = false;
+controls.addEventListener('start', () => { userMoved = true; });
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (!userMoved && !focused) frameCamera();
+});
+
+(async function main() {
+  try {
+    let done = 0;
+    const groups = [];
+    for (const def of SETS) {
+      groups.push(await loadSet(def));
+      done++;
+      barEl.style.width = `${(done / SETS.length) * 100}%`;
+    }
+
+    groups.forEach((g, i) => models.push(prepare(SETS[i], g, i)));
+
+    // Lay the models out left to right with even gaps.
+    const GAP = 2.5;
+    const total = models.reduce((a, m) => a + m.width, 0) + GAP * (models.length - 1);
+    let x = -total / 2;
+    for (const m of models) {
+      m.holder.position.x = x + m.width / 2;
+      x += m.width + GAP;
+    }
+
+    shelf = {
+      width: total,
+      height: Math.max(...models.map(m => m.size.y)),
+    };
+
+    const bricks = models.reduce((a, m) => a + m.items.length, 0);
+    document.getElementById('brickcount').textContent = bricks;
+
+    buildCards();
+    frameCamera();
+    window.__shelfReady = true;
+    bootEl.classList.add('gone');
+    setTimeout(() => bootEl.remove(), 600);
+    tick();
+
+    console.log('[shelf] ready —', models.map(m => `${m.def.name}:${m.items.length}`).join(' '));
+  } catch (err) {
+    window.__shelfReady = true;   // stop the watchdog overwriting a real error
+    errEl.textContent = String((err && err.message) || err);
+    console.error(err);
+  }
+})();
+</script>
+</body>
+</html>

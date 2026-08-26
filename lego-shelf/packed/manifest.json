@@ -1,0 +1,34 @@
+[
+  {
+    "file": "duck.ldr",
+    "name": "Rubber Duck",
+    "parts": 13,
+    "packed": "duck.mpd",
+    "files": 38,
+    "kb": 75
+  },
+  {
+    "file": "lighthouse.ldr",
+    "name": "Lighthouse",
+    "parts": 45,
+    "packed": "lighthouse.mpd",
+    "files": 66,
+    "kb": 121
+  },
+  {
+    "file": "cottage.ldr",
+    "name": "Cottage",
+    "parts": 57,
+    "packed": "cottage.mpd",
+    "files": 41,
+    "kb": 83
+  },
+  {
+    "file": "rocket.ldr",
+    "name": "Rocket",
+    "parts": 27,
+    "packed": "rocket.mpd",
+    "files": 62,
+    "kb": 128
+  }
+]

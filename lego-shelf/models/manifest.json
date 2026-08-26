@@ -1,0 +1,22 @@
+[
+  {
+    "file": "duck.ldr",
+    "name": "Rubber Duck",
+    "parts": 13
+  },
+  {
+    "file": "lighthouse.ldr",
+    "name": "Lighthouse",
+    "parts": 45
+  },
+  {
+    "file": "cottage.ldr",
+    "name": "Cottage",
+    "parts": 57
+  },
+  {
+    "file": "rocket.ldr",
+    "name": "Rocket",
+    "parts": 27
+  }
+]
